@@ -13,7 +13,7 @@ RagChat, **RAG (Retrieval-Augmented Generation)** mimarisi üzerine inşa edilmi
 ## 🛠 Teknoloji Yığını (Tech Stack)
 
 ### Backend (.NET)
-* **.NET 8 Web API** (Clean Architecture, CQRS)
+* **.NET 10 Web API** (Clean Architecture, CQRS)
 * **PostgreSQL** (with `pgvector`)
 * **MassTransit & RabbitMQ**
 * **SignalR** (Real-time Communication)
