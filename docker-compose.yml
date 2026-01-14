@@ -1,0 +1,99 @@
+services:
+  # Backend API
+  ragchat-api:
+    image: ragchat-api
+    container_name: ragchat_api
+    build:
+      context: .
+      dockerfile: RagChat.API/Dockerfile
+    restart: on-failure
+    ports:
+      - "${API_PORT:-5001}:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - Ollama__BaseUrl=http://host.docker.internal:11434
+      - ConnectionStrings__DefaultConnection=Host=ragchat-db;Port=5432;Database=${DB_NAME};Username=${DB_USER};Password=${DB_PASSWORD};
+      - ConnectionStrings__Redis=ragchat-redis:6379
+      - RabbitMQ__Host=ragchat-rabbitmq
+      - RabbitMQ__Username=${RABBITMQ_USER}
+      - RabbitMQ__Password=${RABBITMQ_PASS}
+      - Jwt__Key=${JWT_KEY}
+    depends_on:
+      ragchat-db:
+        condition: service_healthy
+      ragchat-redis:
+        condition: service_healthy
+      ragchat-rabbitmq:
+        condition: service_healthy
+
+  # Frontend (Next.js)
+  ragchat-web:
+    container_name: ragchat_web
+    build:
+      context: ./RagChat.Web
+      dockerfile: Dockerfile
+    restart: always
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:${API_PORT:-5001}
+      - INTERNAL_API_URL=http://ragchat-api:8080
+    depends_on:
+      - ragchat-api
+
+  # Database
+  ragchat-db:
+    image: pgvector/pgvector:pg16
+    container_name: ragchat_postgres
+    restart: always
+    environment:
+      - POSTGRES_USER=${DB_USER}
+      - POSTGRES_PASSWORD=${DB_PASSWORD}
+      - POSTGRES_DB=${DB_NAME}
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # RabbitMQ
+  ragchat-rabbitmq:
+    image: rabbitmq:3-management
+    container_name: ragchat_rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis
+  ragchat-redis:
+    image: redis:alpine
+    container_name: ragchat_redis
+    restart: always
+    ports:
+      - "6379:6379"
+    volumes: 
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
+  rabbitmq_data:
+  redis_data:

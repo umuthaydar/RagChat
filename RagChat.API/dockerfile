@@ -1,0 +1,35 @@
+# Base runtime image
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS base
+USER app
+WORKDIR /app
+EXPOSE 8080
+
+# Build image
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+ARG BUILD_CONFIGURATION=Release
+WORKDIR /src
+
+# Copy csproj files and restore dependencies
+# Copying valid project paths based on sln structure
+COPY ["RagChat.API/RagChat.API.csproj", "RagChat.API/"]
+COPY ["RagChat.Application/RagChat.Application.csproj", "RagChat.Application/"]
+COPY ["RagChat.Domain/RagChat.Domain.csproj", "RagChat.Domain/"]
+COPY ["RagChat.Infrastructure/RagChat.Infrastructure.csproj", "RagChat.Infrastructure/"]
+
+RUN dotnet restore "RagChat.API/RagChat.API.csproj"
+
+# Copy everything else
+COPY . .
+WORKDIR "/src/RagChat.API"
+RUN dotnet build "RagChat.API.csproj" -c $BUILD_CONFIGURATION -o /app/build
+
+# Publish
+FROM build AS publish
+ARG BUILD_CONFIGURATION=Release
+RUN dotnet publish "RagChat.API.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false
+
+# Final stage
+FROM base AS final
+WORKDIR /app
+COPY --from=publish /app/publish .
+ENTRYPOINT ["dotnet", "RagChat.API.dll"]
